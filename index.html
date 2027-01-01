@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Для тебя</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #070305;
+      color: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 68vh;
+      touch-action: none;
+    }
+    .panel {
+      width: min(92vw, 420px);
+      background: rgba(20, 6, 10, 0.72);
+      border: 1px solid rgba(255, 60, 90, 0.25);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #f6cfd6;
+      box-shadow: 0 0 28px rgba(255, 25, 60, 0.16);
+      backdrop-filter: blur(6px);
+    }
+    .kw { color: #ff5c7c; }
+    .fn { color: #ff9eb0; }
+    .str { color: #ffd1dc; }
+    .btn {
+      margin-top: 10px;
+      width: 100%;
+      padding: 10px;
+      border: 0;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #d90429, #ff2e55);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn:active { transform: scale(0.98); }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 3, 5, 0.94);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 10;
+      transition: opacity 0.5s ease;
+    }
+    .overlay.hide {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .open-btn {
+      padding: 14px 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 80, 110, 0.5);
+      background: linear-gradient(135deg, #b80021, #ff1e4d);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 0 30px rgba(255, 20, 60, 0.45);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="overlay" id="overlay">
+    <div style="font-size: 18px; color: #ffccd5;">Для тебя есть сюрприз</div>
+    <button class="open-btn" id="openBtn">Открыть</button>
+  </div>
+
+  <canvas id="c"></canvas>
+
+  <div class="panel">
+    <div><span class="kw">def</span> <span class="fn">bloom</span>():</div>
+    <div>&nbsp;&nbsp;rose = <span class="fn">Rose</span>(color=<span class="str">"red"</span>, msg=<span class="str">"для тебя"</span>)</div>
+    <div>&nbsp;&nbsp;<span class="kw">while</span> <span class="fn">alive</span>(): rose.<span class="fn">open</span>()</div>
+    <button class="btn" id="replayBtn">Распустить снова</button>
+  </div>
+
+  <script>
+    if (window.Telegram && Telegram.WebApp) {
+      Telegram.WebApp.ready();
+      Telegram.WebApp.expand();
+    }
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let W, H, t = 0, running = false;
+
+    const chars = ['*', '+', '•', '·', '✦', '♥', '░'];
+    const particles = [];
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = canvas.clientWidth;
+      H = canvas.clientHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function spawnParticles() {
+      particles.length = 0;
+      const total = 460;
+      for (let i = 0; i < total; i++) {
+        const u = Math.random();
+        const v = Math.random() * Math.PI * 2;
+        particles.push({
+          u, v,
+          size: 8 + Math.random() * 10,
+          ch: chars[Math.floor(Math.random() * chars.length)],
+          phase: Math.random() * Math.PI * 2,
+          shade: Math.random()
+        });
+      }
+    }
+    spawnParticles();
+
+    function drawRose(progress) {
+      ctx.clearRect(0, 0, W, H);
+      const cx = W / 2;
+      const cy = H / 2 + 10;
+      const scale = Math.min(W, H) * 0.34;
+
+      // Стебель
+      const stemH = scale * 1.15 * Math.min(progress * 1.5, 1);
+      ctx.strokeStyle = 'rgba(70, 175, 95, 0.8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + scale * 0.15);
+      ctx.quadraticCurveTo(cx - 10, cy + stemH * 0.55, cx + 6, cy + scale * 0.15 + stemH);
+      ctx.stroke();
+
+      // Бутон и лепестки из символов
+      const bloom = Math.min(progress, 1);
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        const petals = 5;
+        const angle = p.v + t * 0.25;
+        const layer = p.u;
+        const open = 0.25 + 0.75 * bloom;
+
+        const rBase = (0.18 + 0.82 * Math.pow(layer, 0.8)) * scale * open;
+        const wave = 0.78 + 0.22 * Math.sin(angle * petals + layer * 4);
+        const r = rBase * wave;
+
+        const x = cx + Math.cos(angle) * r;
+        const y = cy + Math.sin(angle) * r * (0.72 + 0.18 * Math.sin(layer * Math.PI)) - (1 - layer) * 18 * bloom;
+
+        const alpha = 0.35 + 0.65 * Math.sin(t * 2 + p.phase) * 0.25 + 0.55 * (1 - layer * 0.4);
+        const red = Math.floor(170 + 85 * (1 - layer * 0.6) + 20 * p.shade);
+        const green = Math.floor(10 + 35 * Math.pow(1 - layer, 2));
+        const blue = Math.floor(25 + 50 * p.shade * layer);
+
+        ctx.fillStyle = `rgba(${Math.min(red, 255)}, ${green}, ${blue}, ${Math.max(0.15, Math.min(alpha, 1))})`;
+        ctx.font = `${p.size}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.ch, x, y);
+      }
+
+      // Надпись
+      if (progress > 0.6) {
+        const a = Math.min((progress - 0.6) / 0.4, 1);
+        ctx.fillStyle = `rgba(255, 220, 228, ${a})`;
+        ctx.font = '600 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('для тебя', cx, H - 22);
+      }
+    }
+
+    function loop() {
+      if (!running) return;
+      t += 0.022;
+      drawRose(t * 0.55);
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById('openBtn').addEventListener('click', () => {
+      document.getElementById('overlay').classList.add('hide');
+      t = 0;
+      running = true;
+      loop();
+    });
+
+    document.getElementById('replayBtn').addEventListener('click', () => {
+      t = 0;
+      spawnParticles();
+      if (!running) {
+        running = true;
+        loop();
+      }
+    });
+  </script>
+</body>
+</html>
